@@ -76,6 +76,13 @@ INCOME_STATEMENT_FIELDS: dict[str, str] = {
     "Cost Of Revenue": "cost_of_revenue",
 }
 
+# Yahoo does not always return a "Total Revenue" row: for some tickers and
+# responses revenue appears only as "Operating Revenue" (seen for EPAM on
+# 2026-12-09). Each canonical field may name fallbacks, tried in order.
+FIELD_FALLBACKS: dict[str, tuple[str, ...]] = {
+    "Total Revenue": ("Operating Revenue",),
+}
+
 DEFAULT_CACHE_PATH = Path("data") / "comp_set_financials.csv"
 DEFAULT_PROFILE_CACHE_PATH = Path("data") / "comp_set_profiles.csv"
 
@@ -227,7 +234,11 @@ def _reshape_income_statement(raw: pd.DataFrame | None) -> pd.DataFrame:
     for period_end in raw.columns:
         row = {"fiscal_year_end": pd.Timestamp(period_end).date()}
         for raw_label, canonical_name in INCOME_STATEMENT_FIELDS.items():
-            value = raw.loc[raw_label, period_end] if raw_label in raw.index else None
+            value = None
+            for label in (raw_label, *FIELD_FALLBACKS.get(raw_label, ())):
+                if label in raw.index and pd.notna(raw.loc[label, period_end]):
+                    value = raw.loc[label, period_end]
+                    break
             row[canonical_name] = float(value) if pd.notna(value) else float("nan")
         records.append(row)
 
