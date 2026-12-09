@@ -143,3 +143,25 @@ def test_live_pull_for_epam_has_expected_shape():
     # every fiscal year actually returned.
     assert (statement["total_revenue"] > 0).all()
     assert all(d.month == 12 for d in statement["fiscal_year_end"])
+
+
+def test_reshape_falls_back_to_operating_revenue():
+    """Yahoo sometimes returns revenue only as Operating Revenue."""
+    from tp_benchmarking.data_pull import _reshape_income_statement
+
+    raw = pd.DataFrame(
+        {pd.Timestamp("2025-12-31"): [1200.0, 150.0], pd.Timestamp("2024-12-31"): [1100.0, 140.0]},
+        index=["Operating Revenue", "Operating Income"],
+    )
+    out = _reshape_income_statement(raw)
+    assert list(out["total_revenue"]) == [1200.0, 1100.0]
+
+
+def test_reshape_prefers_total_revenue_when_present():
+    from tp_benchmarking.data_pull import _reshape_income_statement
+
+    raw = pd.DataFrame(
+        {pd.Timestamp("2025-12-31"): [1300.0, 1200.0]},
+        index=["Total Revenue", "Operating Revenue"],
+    )
+    assert _reshape_income_statement(raw)["total_revenue"].iloc[0] == 1300.0
